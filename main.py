@@ -1,21 +1,28 @@
 """Breakwater: a deterministic pump.fun paper-trading bot for agent-fun/replay/v2.
 
-Idea: most new bonding curves die quietly, so Breakwater never buys a launch.
-It waits until a coin has already proven broad, sustained buying -- several
-distinct buyers, buy volume well ahead of sell volume over a recent slot
-window, a real reserve deep enough to size into, and a price that has climbed
-off its birth level without already going parabolic -- then rides that wave
-with a trailing exit. Positions are cut fast when the wave ebbs (trailing
-stop from the peak mark, a hard loss cap, a sell-pressure flush, or a time
-stop), which also recycles the five position slots into fresh coins.
+Idea: on a bonding curve the average coin decays and fees take ~2.5% a
+round trip, so Breakwater scalps rather than rides. It buys only short,
+ticker-like launches (a name of at most seven characters with a real
+symbol -- long, spammy names decay measurably faster) at the moment they
+first cross into a proven zone: a real reserve deep enough to size into,
+several distinct buyers, buy volume well ahead of sell volume over a
+recent slot window, and a price that has climbed off its birth level
+without going fully parabolic. The offer is one-shot: a coin that is not
+taken on its crossing batch is never chased at a later, higher print.
+Exits are equally impatient -- a small take-profit, a hard loss cap, a
+trailing stop for the rare runner, a sell-pressure flush, or a short time
+stop -- which recycles the five position slots into fresh coins. Adding
+to winners was tested and rejected: pyramid buys systematically bought
+the top, so stake is committed once, at the crossing.
 
 Guardrails are treated as part of the strategy, not an afterthought: every
-buy is at least 0.01 SOL, exits are always full-position, and if completed
-round trips are behind pace as the window ages, entry thresholds relax in
-steps so the 20-coin minimum is met with small, quick trades instead of
-being missed. Drawdown is bounded by small stakes (at most ~0.45 SOL of the
-10 SOL bankroll per coin), a hard per-position loss cap, and a portfolio
-brake that stops new buys after a deep equity dip.
+buy clears the 0.01 SOL round-trip bar several times over, exits are
+always full-position, and if completed round trips are behind pace as the
+window ages, entry thresholds relax in steps so the 20-coin minimum is
+met with small, quick trades instead of being missed. Drawdown is bounded
+by modest stakes (about 0.10-0.13 SOL of the 10 SOL bankroll per coin), a
+hard per-position loss cap, and a portfolio brake that stops new buys
+after a deep equity dip.
 
 Determinism: no clock, no environment, no randomness; candidates are ranked
 by an explicit score with the mint address as tie-break, so the two graded
@@ -34,54 +41,58 @@ import makefun_bot  # noqa: E402
 SOL = makefun_bot.LAMPORTS_PER_SOL
 
 # --- entry shape -----------------------------------------------------------
-MIN_REAL_SOL = 4.0          # reserve depth needed before a coin is buyable
-MAX_REAL_SOL = 68.0         # past this the curve is near graduation; skip
+MIN_REAL_SOL = 3.5          # reserve depth needed before a coin is buyable
+MAX_REAL_SOL = 30.0         # past this the curve is near graduation; skip
 MIN_AGE_SLOTS = 6           # let the first prints settle
-MAX_AGE_SLOTS = 2600        # ~17 minutes: older coins are stale news
+MAX_AGE_SLOTS = 1400        # older coins are stale news
 WINDOW_SLOTS = 220          # recent-flow window (~90 seconds)
-MIN_TRADES = 9
-MIN_BUYERS = 5
-MIN_BUY_SOL = 2.2           # buy volume inside the window
-MAX_SELL_SHARE = 0.34       # sell volume / total volume inside the window
-MIN_CLIMB = 1.32            # price vs birth price
-MAX_CLIMB = 4.6             # already parabolic: the easy money is gone
-MAX_DOMINANT_SHARE = 0.58   # one wallet doing most of the buying is a trap
+MIN_TRADES = 5
+MIN_BUYERS = 3
+MIN_BUY_SOL = 0.55           # buy volume inside the window
+MAX_SELL_SHARE = 0.35       # sell volume / total volume inside the window
+MIN_CLIMB = 0.95            # price vs birth price
+MAX_CLIMB = 3.0             # already parabolic: the easy money is gone
+MAX_DOMINANT_SHARE = 0.72   # one wallet doing most of the buying is a trap
+NAME_MAX = 7                # short, ticker-like names; long names are spammy
+SYMBOL_MIN = 3              # a real ticker, not a one-letter placeholder
 
 # --- sizing ----------------------------------------------------------------
-BASE_STAKE = int(0.34 * SOL)
-STRONG_STAKE = int(0.48 * SOL)
-MIN_STAKE = int(0.045 * SOL)     # comfortably above the 0.01 SOL round-trip bar
+BASE_STAKE = int(0.10 * SOL)
+STRONG_STAKE = int(0.13 * SOL)
+MIN_STAKE = int(0.035 * SOL)     # comfortably above the 0.01 SOL round-trip bar
 FILLER_STAKE = int(0.06 * SOL)
 BUY_SLIPPAGE_BPS = 1600
 SELL_SLIPPAGE_BPS = 3200
 
 # --- exits -----------------------------------------------------------------
-HARD_STOP = 0.74            # value/cost at or below this: out immediately
-TRAIL_ARM = 1.28            # trailing stop arms once value/cost reaches this
-TRAIL_GIVEBACK = 0.76       # exit if value falls to this share of its peak
-TAKE_PROFIT = 2.9           # bank a near-triple rather than round-trip it
-TIME_STOP_SLOTS = 2100      # ~14 minutes held with little to show: out
-TIME_STOP_MAX_RATIO = 1.12
-FLUSH_SELL_SHARE = 0.62     # window flow flips to mostly sells: out
-FLUSH_MIN_SOL = 1.4
+HARD_STOP = 0.905            # value/cost at or below this: out immediately
+TRAIL_ARM = 1.22            # trailing stop arms once value/cost reaches this
+TRAIL_GIVEBACK = 0.86       # exit if value falls to this share of its peak
+TAKE_PROFIT = 1.065         # scalp target, net of the fee drag in cost
+TIME_STOP_SLOTS = 420       # a few minutes held with nothing to show: out
+TIME_STOP_MAX_RATIO = 1.0
+FLUSH_SELL_SHARE = 0.70     # window flow flips to mostly sells: out
+FLUSH_MIN_SOL = 2.5
 
 # --- portfolio / guardrail pacing ------------------------------------------
-EQUITY_BRAKE = 0.86         # stop opening below 86% of starting cash value
+EQUITY_BRAKE = 0.92         # stop opening below 92% of starting value
 ROUND_TRIP_TARGET = 26      # aim past the 20-coin minimum with margin
-RELAX_AFTER_SLOTS = 24000   # ~2.7h in, start easing thresholds if behind
-RELAX_HARD_SLOTS = 40000    # ~4.4h in, take almost any active coin small
+RELAX_AFTER_SLOTS = 18000   # start easing thresholds if behind pace
+RELAX_HARD_SLOTS = 36000    # take almost any active coin small
 
 
 class Coin:
     __slots__ = (
         "mint", "born_slot", "creator", "birth_price", "price", "real_sol",
-        "trades", "flow", "creator_sold", "complete",
+        "trades", "flow", "creator_sold", "complete", "name", "symbol",
     )
 
-    def __init__(self, mint, slot, creator, price):
+    def __init__(self, mint, slot, creator, price, name="", symbol=""):
         self.mint = mint
         self.born_slot = slot
         self.creator = creator
+        self.name = name or ""
+        self.symbol = symbol or ""
         self.birth_price = price
         self.price = price
         self.real_sol = 0.0
@@ -99,6 +110,8 @@ class Breakwater:
         self.bought_lamports = {}    # mint -> filled buy total
         self.sold_mints = set()      # mints with a filled sell
         self.spent_mints = set()     # never re-enter a coin we have traded
+        self.offered = set()         # mints already given their one entry chance
+        self.touched = set()         # mints with an event in the current batch
         self.first_slot = None
         self.start_cash = None
         self.last_prune_slot = 0
@@ -111,6 +124,7 @@ class Breakwater:
 
     def _ingest(self, batch):
         slot = batch["slot"]
+        self.touched = {event["mint"] for event in batch["events"]}
         for fill in batch["fills"]:
             if fill["status"] != "filled":
                 continue
@@ -130,7 +144,10 @@ class Breakwater:
                     int(event["virtual_token_reserves"]),
                 )
                 if mint not in self.coins:
-                    self.coins[mint] = Coin(mint, event["slot"], event.get("creator"), price)
+                    self.coins[mint] = Coin(
+                        mint, event["slot"], event.get("creator"), price,
+                        event.get("name"), event.get("symbol"),
+                    )
                 continue
             coin = self.coins.get(mint)
             if coin is None:
@@ -289,12 +306,19 @@ class Breakwater:
             return None
         if not (min_climb <= climb <= max_climb):
             return None
-        # Score: net inflow, breadth, and a climb that still has headroom.
-        headroom = 1.0 - abs(climb - 2.1) / 3.4
-        score = (buy_sol - 1.6 * sell_sol) * (0.7 + 0.12 * buyers) * max(0.35, headroom)
-        stake = STRONG_STAKE if score >= 9.0 and relax == 0 else BASE_STAKE
+        if relax == 0 and not (0 < len(coin.name) <= NAME_MAX):
+            return None
+        if relax == 0 and len(coin.symbol) < SYMBOL_MIN:
+            return None
+        # Score: breadth and flow, penalised for a climb already spent;
+        # shorter names rank ahead of longer ones at equal flow.
+        score = (
+            buyers + 0.8 * buy_sol - 2.2 * sell_sol
+            - 1.5 * max(0.0, climb - 1.0) - 0.25 * len(coin.name)
+        )
+        stake = STRONG_STAKE if buyers >= 7 and relax == 0 else BASE_STAKE
         if relax == 1:
-            stake = int(0.22 * SOL)
+            stake = int(0.03 * SOL)
         return (score, stake)
 
     def _entry_orders(self, state, slot, budget):
@@ -327,12 +351,21 @@ class Breakwater:
         pending_buys = {
             p.order["mint"] for p in state.pending.values() if p.order["side"] == "buy"
         }
+        # First-crossing only: a coin is offered on the batch whose trade
+        # first pushes it into the buy zone, and never again. Re-scanning
+        # every qualifying coin each batch systematically buys later, higher
+        # prints of the same move; the one-shot offer keeps entries at the
+        # crossing price the signal was measured at.
         scored = []
-        for mint, coin in self.coins.items():
+        for mint in self.touched:
+            coin = self.coins.get(mint)
+            if coin is None or mint in self.offered:
+                continue
             if mint in state.positions or mint in pending_buys or mint in self.spent_mints:
                 continue
             verdict = self._candidate_score(coin, slot, relax)
             if verdict is not None:
+                self.offered.add(mint)
                 scored.append((verdict[0], mint, verdict[1]))
         scored.sort(key=lambda item: (-item[0], item[1]))
 

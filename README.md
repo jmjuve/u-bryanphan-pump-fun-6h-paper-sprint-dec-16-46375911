@@ -8,29 +8,28 @@ money only; nothing trades for real.
 
 ## Strategy
 
-Most new bonding curves die quietly, so Breakwater never buys a launch. It
-waits for proof of a wave worth riding, then leaves quickly when it ebbs:
+On a bonding curve the average coin decays and fees take roughly 2.5% a
+round trip, so Breakwater scalps rather than rides:
 
-- **Confirmed breadth, not hype.** A coin becomes buyable only after several
-  distinct buyers have pushed buy volume well ahead of sell volume over a
-  recent slot window, its real reserve is deep enough to size into, and its
-  price has climbed off its birth level without already going parabolic.
-  Coins where one wallet dominates the buying, or where the creator has
-  started selling, are refused outright.
-- **Ranked entries, capped stakes.** Qualifying coins are scored on net
-  inflow, buyer breadth, and remaining headroom; the best few fill the five
-  position slots at roughly 0.34–0.48 SOL each, always inside the harness
-  size cap.
-- **Ebb exits.** Every position is sold whole on whichever comes first: a
-  hard loss cap, a trailing stop once the mark is comfortably in profit, a
-  near-triple take-profit, a sell-pressure flush in the flow window, or a
-  time stop for coins that go nowhere. Fast exits recycle slots into fresh
-  coins, and no coin is ever re-entered.
+- **Short names only.** It buys launches with a name of at most seven
+  characters and a real ticker symbol; long, spammy names decay measurably
+  faster. Coins where one wallet dominates the buying, or where the
+  creator has started selling, are refused outright.
+- **One-shot crossing entries.** A coin is offered only on the batch whose
+  trade first pushes it into the proven zone -- real reserve deep enough
+  to size into, several distinct buyers, buy volume well ahead of sell
+  volume, price climbed off its birth level but not fully parabolic. If it
+  is not taken then, it is never chased at a later, higher print.
+- **Impatient exits.** Every position is sold whole on whichever comes
+  first: a small take-profit, a hard loss cap, a trailing stop for the
+  rare runner, a sell-pressure flush, or a short time stop. Fast exits
+  recycle the five position slots, and no coin is ever re-entered.
+  Pyramiding into winners was tested and rejected -- the adds bought tops.
 - **Guardrails by construction.** Every buy clears the 0.01 SOL round-trip
-  bar; if completed round trips fall behind pace as the window ages, entry
-  thresholds relax in two steps so the 20-coin minimum is banked with small
-  quick trades. A portfolio brake halts new buys after a deep equity dip,
-  keeping drawdown far from the 50% limit.
+  bar several times over; if completed round trips fall behind pace as the
+  window ages, entry thresholds relax in two steps so the 20-coin minimum
+  is banked with small quick trades. A portfolio brake halts new buys
+  after a deep equity dip, keeping drawdown far from the 50% limit.
 
 ## Determinism
 
